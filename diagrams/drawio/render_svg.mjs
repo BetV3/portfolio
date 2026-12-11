@@ -6,7 +6,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-const require = createRequire("/home/bet/.npm/_npx/d62b6517736c1e35/node_modules/");
+// PUPPETEER_FROM: a node_modules dir that has puppeteer (defaults to resolving next to this file).
+const require = createRequire(process.env.PUPPETEER_FROM || import.meta.url);
 const puppeteer = require("puppeteer");
 const [, , inFile, outSvg, outPng, dispW = "740"] = process.argv;
 const xml = fs.readFileSync(inFile, "utf8");

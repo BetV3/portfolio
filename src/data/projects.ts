@@ -130,6 +130,11 @@ export const projects: Project[] = [
           "Single-probe monitors cry wolf. A blip between one probe and one target produces a 3am page for an outage that never happened, and after enough false alarms people stop reading the alerts, which is worse than having no monitoring at all.",
           "CheckPulse runs probes from three regions and only transitions a monitor to DOWN when at least two regions independently agree. That trades a small amount of detection latency for alerts that are worth waking up for. The check workers are Celery tasks; region agreement is resolved in the incident detector rather than in the probe, so adding a fourth region is a config change rather than a rewrite.",
         ],
+        image: "/diagram-checkpulse.1e26aad8.svg",
+        imageAlt:
+          "Visitors reach CheckPulse through a Cloudflare tunnel to one 1.9 GB VPS running seven containers. Probes in three regions post results to the API, and the incident detector marks a monitor DOWN only when two of the three regions agree, then sends alerts to Slack, Discord, Telegram, email or a webhook.",
+        imageCaption:
+          "One small VPS, three probe regions, and an alert only when two of them agree.",
       },
       {
         heading: "Running seven containers in 1.9 GB",
@@ -1303,6 +1308,11 @@ export const projects: Project[] = [
           "Host access is a short allowlist with its own SSH key. The database host is deliberately excluded: no runbook needs it, so the responder holds no key there. I verified the key is refused rather than assuming it.",
           "Rate limits are rows, not memory. A cooldown of 120 minutes and a cap of three applications a day are answered by querying the incidents table, so a restarted process cannot forget that it already acted.",
         ],
+        image: "/diagram-sre-agent.f3eeb863.svg",
+        imageAlt:
+          "A responder tick reads the watchdog state, opens one incident per alert and runs a read-only triage. It either names a runbook, which the registry validates and turns into argv, or reports the diagnosis and stops. Only two fixes apply automatically, rate-limited in SQL, over SSH to a short allowlist, and the watchdog is re-run to verify.",
+        imageCaption:
+          "The responder never writes a command; destructive actions are not in the registry at all.",
       },
       {
         heading: "Why only two fixes are automatic",
@@ -1518,6 +1528,11 @@ export const projects: Project[] = [
           "The first run with a deliberately failing test failed, which looked like success. The log showed it had never run the test at all: the checkout action is a Node action and the Go image had no node binary. Had I stopped there I would have shipped a pipeline that fails everything regardless of correctness and called it working.",
           "The proof came in two runs on the same pipeline: a correct tree passed, then the same tree with the test broken again failed. The fix was to clone with git directly. The lesson I kept is to read every red run, because a failure for the wrong reason looks identical to a failure for the right one.",
         ],
+        image: "/diagram-dev-platform.4c503784.svg",
+        imageAlt:
+          "A branch push opens a pull request on Forgejo, which runs required checks on three runner pods on the dev cluster; main accepts a merge only after the checks pass and rejects a direct push, even from an admin. Below, the green, red, green sequence that had to happen before the pipeline was trusted.",
+        imageCaption:
+          "Forgejo on its own VM, runners on the dev cluster, and the open privileged-sidecar gap.",
       },
       {
         heading: "Runners on Kubernetes, and four convincing false signals",
@@ -1603,6 +1618,11 @@ export const projects: Project[] = [
           "A CA that issues 24-hour certificates without automated renewal is a fleet that breaks every day. The property that makes automation safe is that step ca renew authenticates with the certificate it is renewing: no password, no provisioner secret on disk. I verified it by issuing a 10-minute certificate, renewing it, and watching the serial change with no credential used.",
           "An expired certificate cannot renew itself, so a dead timer means every service loses TLS within 24 hours while the CA reports perfectly healthy. The watchdog therefore checks the timer on each host and the hours remaining on each leaf, which is the signal that actually matters.",
         ],
+        image: "/diagram-internal-pki.08a97d59.svg",
+        imageAlt:
+          "step-ca on its own VM issues 24-hour certificates to each internal service host. A systemd timer on each host renews every 15 minutes, authenticated by the certificate itself, and a reload script restarts the service only when the certificate hash changes. The watchdog checks the timers and the hours left on each leaf.",
+        imageCaption:
+          "Renewal needs no secret on the host; the open gaps are listed in the diagram.",
       },
       {
         heading: "Two bugs I caused, and what found them",

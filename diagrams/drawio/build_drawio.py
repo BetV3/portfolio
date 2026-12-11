@@ -212,7 +212,136 @@ def watchdog():
     return d
 
 
-ALL = [task_queue, ha_dns, backups, gitops, watchdog]
+def dev_platform():
+    d = D("diagram-dev-platform", 900, 500, "From branch push to merge",
+          "a pipeline is not trusted until it has failed for the right reason")
+    push = d.box("branch push\n(automation or me)", 20, 101, 170, 48, "slate", 12)
+    d.group("Forgejo, on its own VM", 220, 70, 280, 276)
+    pr = d.box("pull request\nrequired status checks", 240, 100, 240, 50, "cyan", 12)
+    main = d.box("main (protected)\nmerged only after checks pass;\na direct push is rejected by the\npre-receive hook, even as admin",
+                 240, 186, 240, 70, "amber", 11)
+    d.box("repositories + PostgreSQL state,\nbacked up, restore-verified", 240, 282, 240, 44, "slate", 11)
+    d.group("dev cluster (RKE2)", 600, 70, 280, 276)
+    runners = d.box("3 runner pods, 2 slots each\nrunner + Docker-in-Docker\nsidecar (runs privileged)",
+                    620, 100, 240, 70, "cyan", 11)
+    job = d.box("each job\nclone with git, not the Node action\npytest from the repo root\ngitleaks", 620, 196, 240, 80,
+                "green", 11)
+    d.edge(push, pr, "", ex=1, ey=0.5, nx=0, ny=0.5)
+    d.edge(push, main, "direct push:\nrejected", "red", dashed=True, ex=0.5, ey=1, nx=0, ny=0.5)
+    d.edge(pr, main, "merge", "amber")
+    d.edge(pr, runners, "runs checks", "cyan", ex=1, ey=0.5, nx=0, ny=(125 - 100) / 70)
+    d.edge(runners, job, "")
+    d.edge(job, main, "status", "green", ex=0, ey=(221 - 196) / 80, nx=1, ny=0.5)
+    d.text("Trusted only after green, red, green on the same pipeline", 20, 362, 860, 20, 12, TXT, bold=True)
+    b1 = d.box("a red run for the wrong reason\n(no node binary) proves nothing", 20, 392, 230, 50, "amber", 11)
+    b2 = d.box("correct tree: passes", 335, 392, 230, 50, "green", 12)
+    b3 = d.box("same tree, test broken again:\nfails on the sentinel assertion", 650, 392, 230, 50, "red", 11)
+    d.edge(b1, b2, "clone with git", "green")
+    d.edge(b2, b3, "break the test", "red")
+    d.text("Open: the privileged sidecar is root-equivalent on whichever dev worker node it runs on.",
+           20, 458, 860, 22, 11, MUTED)
+    return d
+
+
+def internal_pki():
+    d = D("diagram-internal-pki", 900, 470, "24-hour certificates, renewed without a secret",
+          "the renewal path, not the CA, is the part that was built and tested")
+    d.group("CA VM, away from the hosts it authenticates", 20, 70, 260, 246)
+    ca = d.box("step-ca\nroot + issuing CA\nstate in the nightly backup", 40, 100, 220, 90, "cyan", 12)
+    d.box("JWK provisioner\n(issuance)", 40, 210, 220, 44, "slate", 11)
+    d.box("ACME provisioner", 40, 266, 220, 36, "slate", 11)
+    d.group("each internal service host", 330, 70, 290, 246)
+    leaf = d.box("24-hour leaf certificate\nrenewed by a timer or over ACME", 350, 100, 250, 50, "green", 11)
+    timer = d.box("systemd timer, every 15 min:\nstep ca renew, authenticated\nby the certificate itself", 350, 170,
+                  250, 60, "cyan", 11)
+    reload = d.box("reload script: restart only when\nthe certificate hash changes", 350, 250, 250, 50, "amber", 11)
+    wd = d.box("watchdog\nthe renewal timer on each host,\nhours left on each leaf", 690, 150, 190, 90, "green", 11)
+    d.box("public hostnames:\nCloudflare Universal SSL,\nnot this CA", 690, 256, 190, 60, "violet", 11, dashed=True)
+    d.edge(ca, leaf, "issues", "cyan", ex=1, ey=(120 - 100) / 90, nx=0, ny=0.4)
+    d.edge(timer, ca, "renew", "cyan", ex=0, ey=(180 - 170) / 60, nx=1, ny=(180 - 100) / 90)
+    d.edge(timer, reload, "")
+    d.edge(wd, timer, "checks", "green", ex=0, ey=(200 - 150) / 90, nx=1, ny=0.5)
+    d.box("Open: the root key sits on the CA VM instead of offline. There is no CRL or OCSP; revocation relies on\n"
+          "24-hour lifetimes. step-ca will not renew an expired certificate, so a host that is off for over a day\n"
+          "needs its certificates re-issued.", 20, 344, 860, 64, "red", 11, dashed=True)
+    d.text("A dead timer looks healthy at the CA. Hours left on each leaf is the signal that matters.",
+           20, 424, 860, 22, 11, MUTED)
+    return d
+
+
+def sre_agent():
+    d = D("diagram-sre-agent", 900, 520, "Alert to runbook, never to a raw command",
+          "the responder names a runbook; the registry decides what runs")
+    a = d.box("watchdog state", 20, 74, 180, 52, "slate", 12)
+    b = d.box("responder tick\nsystem cron", 240, 74, 180, 52, "cyan", 12)
+    c = d.box("one incident per alert\n(partial unique index)", 460, 74, 190, 52, "cyan", 11)
+    t = d.box("read-only triage,\ndiagnosis attached", 690, 74, 190, 52, "cyan", 11)
+    d.edge(a, b, "")
+    d.edge(b, c, "")
+    d.edge(c, t, "")
+    d.group("runbook registry", 20, 160, 560, 104)
+    name = d.box("runbook name\n+ arguments", 40, 190, 160, 56, "slate", 11)
+    val = d.box("validate\narguments", 230, 190, 150, 56, "cyan", 12)
+    argv = d.box("build argv", 410, 190, 150, 56, "cyan", 12)
+    stop = d.box("no automatic fix:\nreport the diagnosis and stop\n(612 of 621 incidents)", 620, 160, 260, 104,
+                 "slate", 11)
+    d.edge(t, name, "names a runbook", "cyan", ex=0.1, ey=1, nx=0.5, ny=0, pts=[(709, 145), (120, 145)])
+    d.edge(t, stop, "", ex=(750 - 690) / 190, ey=1, nx=(750 - 620) / 260, ny=0)
+    d.edge(name, val, "")
+    d.edge(val, argv, "")
+    rate = d.box("rate limits are SQL rows, so a\nrestart cannot forget: 120 min\ncooldown, 3 a day; container\n"
+                 "restart: 30 min, 4 a day", 20, 296, 250, 72, "amber", 11)
+    auto = d.box("applied automatically, only two:\nre-pin a drifted scheduler job,\nrestart one allowlisted container",
+                 300, 300, 280, 64, "green", 11)
+    ssh = d.box("SSH to a short allowlist with its\nown key; the database host is\nexcluded and its key refused", 620,
+                300, 260, 64, "cyan", 11)
+    d.edge(argv, auto, "", "green", ex=0.5, ey=1, nx=(485 - 300) / 280, ny=0)
+    d.edge(rate, auto, "", "amber")
+    d.edge(auto, ssh, "")
+    d.box("never in the registry, by design: delete, drop, power off, reboot,\nrotate credentials, edit network "
+          "configuration", 20, 396, 560, 64, "red", 11, dashed=True)
+    verify = d.box("verify by re-running the watchdog;\nan exit code of 0 never\ncloses an incident", 620, 396, 260, 64,
+                   "green", 11)
+    d.edge(ssh, verify, "")
+    d.text("Open: forced-command SSH keys, so the server rejects anything off the list; an alert when the approval "
+           "queue fills.", 20, 478, 860, 22, 11, MUTED)
+    return d
+
+
+def checkpulse():
+    d = D("diagram-checkpulse", 900, 480, "Consensus before alerting",
+          "a monitor goes DOWN only when two regions independently agree")
+    users = d.box("agencies, clients,\nstatus page visitors", 20, 74, 170, 44, "slate", 11)
+    cf = d.box("Cloudflare tunnel\n(the host opens\nno ports)", 20, 150, 170, 60, "violet", 11)
+    d.group("one VPS, 1.9 GB of memory, seven containers", 230, 70, 420, 330)
+    tun = d.box("tunnel\nconnector", 250, 104, 110, 48, "violet", 11)
+    api = d.box("API", 380, 104, 250, 48, "cyan", 12)
+    d.box("dashboard,\nstatus pages", 250, 174, 110, 48, "cyan", 11)
+    beat = d.box("beat\nscheduler", 380, 174, 110, 48, "cyan", 11)
+    worker = d.box("Celery\nworker pool", 510, 174, 120, 48, "cyan", 11)
+    pg = d.box("PostgreSQL", 250, 244, 110, 44, "slate", 11)
+    d.box("Redis", 380, 244, 110, 44, "slate", 11)
+    det = d.box("incident detector: a monitor goes DOWN\nonly when 2 of 3 regions agree", 250, 316, 380, 60, "amber",
+                12)
+    probes = d.group("probes, 3 regions", 690, 70, 190, 236)
+    d.box("region 1", 710, 120, 150, 40, "green", 12)
+    d.box("region 2", 710, 180, 150, 40, "green", 12)
+    d.box("region 3", 710, 240, 150, 40, "green", 12)
+    alerts = d.box("alerts: Slack, Discord,\nTelegram, email, webhook", 690, 330, 190, 60, "violet", 11)
+    d.edge(users, cf, "")
+    d.edge(cf, tun, "", "violet", ex=1, ey=0.3, nx=0, ny=0.5, pts=[(215, 168), (215, 128)])
+    d.edge(tun, api, "")
+    d.edge(beat, worker, "")
+    d.edge(probes, api, "results", "green", ex=0, ey=(128 - 70) / 236, nx=1, ny=0.5)
+    d.edge(pg, det, "", "amber", ex=0.5, ey=1, nx=(305 - 250) / 380, ny=0)
+    d.edge(det, alerts, "", "violet", ex=1, ey=(360 - 316) / 60, nx=0, ny=0.5)
+    d.text("Incident: about 1,191 bot signups used the verification email as an oracle. Fix: Turnstile on every "
+           "endpoint that can send email,\nand a separate transactional sending domain.", 20, 414, 860, 34, 11, MUTED)
+    d.text("Honest status: three real accounts, no paying customers.", 20, 450, 860, 20, 11, C["amber"])
+    return d
+
+
+ALL = [task_queue, ha_dns, backups, gitops, watchdog, dev_platform, internal_pki, sre_agent, checkpulse]
 
 if __name__ == "__main__":
     out = sys.argv[1]
