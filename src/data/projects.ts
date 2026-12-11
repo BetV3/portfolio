@@ -374,6 +374,11 @@ export const projects: Project[] = [
           "A watchdog on a separate host is still a single host. If the watchdog host dies, alerting dies with it, and silence looks exactly like health: the same failure shape as the original 970-failure outage, one level up.",
           "So a second script runs on the original host on a */10 cron and checks one thing: the age of the watchdog's state file on the watchdog host. If that file is older than 20 minutes, roughly four missed runs, it alerts. Host A watches host B, host B watches host A, so whichever one dies, the other one notices. It is the inverse of the watchdog rather than a copy of it, and it is the piece that makes the watchdog's own failure detectable.",
         ],
+        image: "/diagram-fleet-watchdog.8d9e2fa5.svg",
+        imageAlt:
+          "The watchdog on its own host checks the agent runtime and the rest of the fleet every 5 minutes and writes a state file. A dead man's switch on the agent host alerts if that file is older than 20 minutes. Both send alerts to a chat webhook.",
+        imageCaption:
+          "Whichever host dies, the other one notices.",
       },
       {
         heading: "Proving the alerts actually fire",
@@ -470,6 +475,11 @@ export const projects: Project[] = [
           "Each node runs two PowerDNS daemons split by port: a recursor on :53 that clients query and that validates DNSSEC, and an authoritative server on :5300 that is internal only. The recursor forwards the internal zones to the local authoritative server and recurses everything else. PowerDNS 5.0.2 on a sqlite backend.",
           "I did not design that split and I am not claiming it. It was already in place and it is sound. What I did was check whether the failover wrapped around it actually worked, and it did not.",
         ],
+        image: "/diagram-ha-dns.e8f34c58.svg",
+        imageAlt:
+          "Two DNS nodes behind a keepalived virtual IP. Each runs a recursor on port 53 that forwards internal zones to an authoritative server on port 5300. The primary's authoritative server sends NOTIFY and zone transfers to the secondary, and a health check on each node releases the virtual IP when it fails.",
+        imageCaption:
+          "The pair after the fixes on this page: the zone kind set to MASTER, and a health check that can fail.",
       },
       {
         heading: "The serials agreed and the data did not",
@@ -592,6 +602,11 @@ export const projects: Project[] = [
           "Three PostgreSQL databases are dumped fresh on each run. Two SQLite databases, the largest a 64 MB conversation database, are captured through Python's .backup API rather than copied off disk. That distinction matters: copying a live SQLite file while its write-ahead log is active gives you a corrupt snapshot, and you find that out at restore time, which is the worst time to find it out.",
           "The run also tars up the git vault's bare remote, which is otherwise a single point of failure in its own right, along with agent directories, cron definitions, and config files. Virtualenvs, build caches and logs are excluded, since they rebuild from source and would crowd out things that do not.",
         ],
+        image: "/diagram-verified-backups.8a198840.svg",
+        imageAlt:
+          "The agent host sends a nightly restic snapshot to the backup host, which keeps 14 daily, 8 weekly and 6 monthly snapshots and copies each one to Cloudflare R2. The two hosts watch each other, and a scripted restore test checks the restored databases.",
+        imageCaption:
+          "Both hosts have shared one physical machine since November, which is why the R2 copy matters.",
       },
       {
         heading: "A backup that has never been restored is a hypothesis",
@@ -1410,7 +1425,12 @@ export const projects: Project[] = [
           "One public repository holds the desired state for all three clusters. Each cluster has a directory of Flux Kustomizations that chain infra, then policies, then apps, each with prune and wait enabled, so a file deleted from git deletes the object and a Kustomization is only Ready when the rollout finished. Each cluster bootstrapped with its own read-only deploy key; Flux can pull and cannot push.",
           "The first commit imported what was already running. kube-state-metrics was exported from the live dev cluster, stripped of server-set fields, and committed only after kubectl diff reported no difference. From that commit on, Flux owns it, and the ownership labels on the live object say so.",
           "A separate repository builds a tiny image in GitHub Actions, signs it with cosign using the workflow's OIDC token (no key to leak), and attaches an SPDX SBOM as an attestation. The Kyverno policy on the clusters accepts only images whose certificate was issued to a workflow under my GitHub org, recorded in Rekor, and rewrites the tag to the verified digest so the thing that was verified is the thing that runs."
-        ]
+        ],
+        image: "/diagram-gitops-signed.49ea16e5.svg",
+        imageAlt:
+          "Three columns. An image repository whose GitHub Actions workflow builds an image, signs it with cosign keyless and attests an SBOM. A gitops repository checked by a CI validator and a harness that must make it fail. Each cluster, where Flux applies infra, then policies, then apps, and Kyverno admits only signed images, pinned to their digest.",
+        imageCaption:
+          "From a commit to a running pod. The admission policy is enforced in two namespaces.",
       },
       {
         heading: "Nothing was trusted until it had failed",
@@ -1677,6 +1697,11 @@ export const projects: Project[] = [
           "A claim is one transaction: select the oldest approved-or-pending task for a capability with FOR UPDATE SKIP LOCKED, set it running, record the worker and a lease expiry, and return it. Many workers can poll at once and each row is handed out exactly once. Approved tasks (a human already answered) sort ahead of new ones so a resumed task is never starved by fresh work.",
           "Workers heartbeat to extend the lease. A worker can also release a task back to pending with its state intact, so a long job can be done one slice per tick without holding a lease across the gap.",
         ],
+        image: "/diagram-task-queue.06881f67.svg",
+        imageAlt:
+          "State diagram of a task: pending moves to running when claimed; running ends in done or failed, or parks in needs_approval; an approved task is claimed again ahead of pending work, an unanswered one expires after 72 hours, and the hourly reaper returns tasks whose lease expired or was never set to pending.",
+        imageCaption:
+          "The statuses and transitions described on this page, with the caps checked at claim time.",
       },
       {
         heading: "The reaper bug, and testing it both ways",
