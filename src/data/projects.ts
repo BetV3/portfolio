@@ -1536,7 +1536,7 @@ export const projects: Project[] = [
       {
         heading: "Honest status",
         body: [
-          "This is a single-user forge on a home network. What I am claiming is the controls and the tests that exercised them, not scale. The runner has full access to its Docker socket, which is root-equivalent on that VM. I accept that only because the VM holds nothing else, and I would rather say so here than leave it out.",
+          "This is a single-user forge on a home network. What I am claiming is the controls and the tests that exercised them, not scale. The runners' Docker-in-Docker sidecars run privileged, which is root-equivalent on whichever dev worker node a pod lands on, and two of those nodes also run the dev cluster's Flux and Kyverno controllers. When the runner lived on its own VM that VM held nothing else; on the cluster that is no longer true, and moving the runners to a dedicated node is the open fix. I would rather say so here than leave it out.",
         ],
       },
     ],
